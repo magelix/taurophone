@@ -27,6 +27,17 @@ pub enum TranscriptionMode {
     RealtimeLive,
 }
 
+/// Where the recording is transcribed.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptionProvider {
+    #[default]
+    #[serde(rename = "openai")]
+    OpenAi,
+    /// A server with the OpenAI transcriptions endpoint, for example a local model.
+    LocalServer,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Replacement {
     pub from: String,
@@ -48,6 +59,10 @@ pub struct AppSettings {
     pub replacements: Vec<Replacement>,
     #[serde(default)]
     pub transcription_mode: TranscriptionMode,
+    #[serde(default)]
+    pub transcription_provider: TranscriptionProvider,
+    #[serde(default)]
+    pub local_server_url: String,
 }
 
 fn default_restore_clipboard() -> bool {
@@ -63,6 +78,19 @@ impl AppSettings {
     pub fn uses_swiss_spelling(&self) -> bool {
         self.language == "de-CH"
     }
+
+    pub fn uses_local_server(&self) -> bool {
+        self.transcription_provider == TranscriptionProvider::LocalServer
+    }
+
+    /// The local server only gets the file, so no audio goes to OpenAI.
+    pub fn uses_realtime(&self) -> bool {
+        !self.uses_local_server() && self.transcription_mode != TranscriptionMode::File
+    }
+
+    pub fn needs_api_key(&self) -> bool {
+        !self.uses_local_server()
+    }
 }
 
 impl Default for AppSettings {
@@ -77,6 +105,8 @@ impl Default for AppSettings {
             keywords: Vec::new(),
             replacements: Vec::new(),
             transcription_mode: TranscriptionMode::default(),
+            transcription_provider: TranscriptionProvider::default(),
+            local_server_url: String::new(),
         }
     }
 }
@@ -285,6 +315,8 @@ mod tests {
                 to: "Taurophone".to_string(),
             }],
             transcription_mode: TranscriptionMode::RealtimeLive,
+            transcription_provider: TranscriptionProvider::LocalServer,
+            local_server_url: "http://localhost:8080".to_string(),
         };
 
         let json = serde_json::to_string(&settings).unwrap();
@@ -296,6 +328,11 @@ mod tests {
         assert_eq!(deserialized.keywords, vec!["Taurophone".to_string()]);
         assert_eq!(deserialized.replacements, settings.replacements);
         assert_eq!(deserialized.transcription_mode, TranscriptionMode::RealtimeLive);
+        assert_eq!(
+            deserialized.transcription_provider,
+            TranscriptionProvider::LocalServer
+        );
+        assert_eq!(deserialized.local_server_url, "http://localhost:8080");
     }
 
     #[test]
@@ -314,5 +351,53 @@ mod tests {
         assert!(settings.keywords.is_empty());
         assert!(settings.replacements.is_empty());
         assert_eq!(settings.transcription_mode, TranscriptionMode::File);
+    }
+
+    #[test]
+    fn test_settings_without_provider_keep_openai() {
+        let json = r#"{
+            "api_key": "test-key",
+            "hotkey": "Ctrl+Shift+Space",
+            "hotkey_mode": "key_combination",
+            "language": "de",
+            "microphone": "default",
+            "restore_clipboard": true,
+            "keywords": ["Taurophone"],
+            "replacements": [{"from": "Taurophon", "to": "Taurophone"}],
+            "transcription_mode": "realtime_turn"
+        }"#;
+
+        let settings: AppSettings = serde_json::from_str(json).unwrap();
+        assert_eq!(settings.api_key, "test-key");
+        assert_eq!(settings.transcription_mode, TranscriptionMode::RealtimeTurn);
+        assert_eq!(settings.transcription_provider, TranscriptionProvider::OpenAi);
+        assert_eq!(settings.local_server_url, "");
+        assert!(!settings.uses_local_server());
+        assert!(settings.uses_realtime());
+        assert!(settings.needs_api_key());
+    }
+
+    #[test]
+    fn test_provider_serialization() {
+        assert_eq!(
+            serde_json::to_string(&TranscriptionProvider::OpenAi).unwrap(),
+            "\"openai\""
+        );
+        assert_eq!(
+            serde_json::to_string(&TranscriptionProvider::LocalServer).unwrap(),
+            "\"local_server\""
+        );
+    }
+
+    #[test]
+    fn test_local_server_turns_off_realtime_and_api_key() {
+        let settings = AppSettings {
+            transcription_mode: TranscriptionMode::RealtimeLive,
+            transcription_provider: TranscriptionProvider::LocalServer,
+            ..AppSettings::default()
+        };
+        assert!(settings.uses_local_server());
+        assert!(!settings.uses_realtime());
+        assert!(!settings.needs_api_key());
     }
 }

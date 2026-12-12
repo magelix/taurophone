@@ -21,6 +21,8 @@ interface AppSettings {
   keywords: string[];
   replacements: { from: string; to: string }[];
   transcription_mode: 'file' | 'realtime_turn' | 'realtime_live';
+  transcription_provider: 'openai' | 'local_server';
+  local_server_url: string;
 }
 
 interface HistoryEntry {
@@ -43,6 +45,8 @@ function App() {
     keywords: [],
     replacements: [],
     transcription_mode: 'file',
+    transcription_provider: 'openai',
+    local_server_url: '',
   });
   const [microphones, setMicrophones] = useState<string[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);

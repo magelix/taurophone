@@ -38,6 +38,7 @@ chmod +x Taurophone_*.AppImage
 - ✏️ **Replacements** — Corrects words that keep coming out wrong, e.g. `Taurophon -> Taurophone`
 - 🪟 **Runs in the background** — Closing the window keeps the app running, Quit in the tray ends it. Starting it again shows the existing window
 - ⚡ **Realtime modes** — Audio is sent while you speak, the file upload stays as a fallback
+- 🏠 **Local server** — Optionally send the recording to your own server with an OpenAI-compatible `/v1/audio/transcriptions` endpoint instead of OpenAI
 - 🔁 **Retry** — A recording that could not be transcribed is kept and can be sent again
 - 📜 **History** — Browse and copy past transcriptions
 - 🌍 **Multi-language** — German, Swiss German spelling, English, French, Italian
@@ -75,6 +76,8 @@ A quick `Ctrl+C` followed by `Ctrl+V` also counts as a double-tap of `Ctrl`. If 
 4. Enter your API key
 5. Choose your preferred trigger mode, language, and microphone
 6. Close settings — you're ready to go!
+
+To use your own speech recognition, choose **Local server (OpenAI-compatible)** under Speech Recognition and enter the server address, e.g. `http://localhost:8080`. Taurophone posts the WAV recording to `/v1/audio/transcriptions` and expects `{"text": "..."}` back, like the OpenAI API. No API key is needed and nothing is sent to OpenAI; if the server cannot be reached, you get an error and the recording is kept for a retry. Realtime modes need OpenAI and are not used with a local server. Replacements apply as usual.
 
 ## Build from source
 

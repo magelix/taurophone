@@ -68,6 +68,8 @@ interface AppSettings {
   keywords: string[];
   replacements: { from: string; to: string }[];
   transcription_mode: 'file' | 'realtime_turn' | 'realtime_live';
+  transcription_provider: 'openai' | 'local_server';
+  local_server_url: string;
 }
 
 interface SettingsProps {
@@ -96,6 +98,11 @@ const TRANSCRIPTION_MODES = [
   { value: 'file', label: 'File upload (gpt-transcribe)' },
   { value: 'realtime_turn', label: 'Realtime (gpt-transcribe)' },
   { value: 'realtime_live', label: 'Realtime live (gpt-live-transcribe)' },
+];
+
+const TRANSCRIPTION_PROVIDERS = [
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'local_server', label: 'Local server (OpenAI-compatible)' },
 ];
 
 const HOTKEY_OPTIONS = [
@@ -127,10 +134,16 @@ function Settings({ settings, microphones, onSave, onClose }: SettingsProps) {
     (parts) => parts.length !== 2 || parts[0] === '' || parts[1] === ''
   );
 
+  const usesLocalServer = formData.transcription_provider === 'local_server';
+  const localServerUrl = formData.local_server_url.trim();
+  const hasInvalidLocalServerUrl =
+    usesLocalServer && !/^https?:\/\/\S+$/.test(localServerUrl);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave({
       ...formData,
+      local_server_url: localServerUrl,
       keywords,
       replacements: replacementLines.map(([from, to]) => ({ from, to })),
     });
@@ -208,14 +221,46 @@ function Settings({ settings, microphones, onSave, onClose }: SettingsProps) {
           </div>
 
           <div className="form-group">
-            <label htmlFor="transcription_mode">Transcription</label>
+            <label htmlFor="transcription_provider">Speech Recognition</label>
             <CustomSelect
-              id="transcription_mode"
-              value={formData.transcription_mode}
-              options={TRANSCRIPTION_MODES}
-              onChange={handleSelectChange('transcription_mode')}
+              id="transcription_provider"
+              value={formData.transcription_provider}
+              options={TRANSCRIPTION_PROVIDERS}
+              onChange={handleSelectChange('transcription_provider')}
             />
           </div>
+
+          {usesLocalServer ? (
+            <div className="form-group">
+              <label htmlFor="local_server_url">Server Address</label>
+              <input
+                type="text"
+                id="local_server_url"
+                value={formData.local_server_url}
+                onChange={handleChange('local_server_url')}
+                placeholder="http://localhost:8080"
+              />
+              {hasInvalidLocalServerUrl ? (
+                <p className="form-error">Enter an address starting with http:// or https://.</p>
+              ) : (
+                <p className="form-hint">
+                  The recording is sent to /v1/audio/transcriptions on this server and nowhere
+                  else. Realtime modes need OpenAI, so the whole recording is uploaded after you
+                  stop.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="form-group">
+              <label htmlFor="transcription_mode">Transcription</label>
+              <CustomSelect
+                id="transcription_mode"
+                value={formData.transcription_mode}
+                options={TRANSCRIPTION_MODES}
+                onChange={handleSelectChange('transcription_mode')}
+              />
+            </div>
+          )}
 
           <div className="form-group">
             <label htmlFor="keywords">Custom Terms</label>
@@ -279,7 +324,7 @@ function Settings({ settings, microphones, onSave, onClose }: SettingsProps) {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={hasInvalidKeywords || hasInvalidReplacements}
+              disabled={hasInvalidKeywords || hasInvalidReplacements || hasInvalidLocalServerUrl}
             >
               Save
             </button>

@@ -11,7 +11,7 @@ use audio::AudioState;
 use doubletap::DoubleTapListener;
 use permissions::Permissions;
 use realtime::RealtimeSession;
-use settings::{AppSettings, HistoryEntry, HotkeyMode, TranscriptionHistory, TranscriptionMode};
+use settings::{AppSettings, HistoryEntry, HotkeyMode, TranscriptionHistory};
 use std::sync::Mutex;
 use std::time::Instant;
 use tauri::{
@@ -67,13 +67,7 @@ fn keep_failed_recording(audio_data: &[u8]) {
 }
 
 async fn upload_audio(settings: &AppSettings, audio_data: &[u8]) -> Result<String, String> {
-    whisper::transcribe(
-        &settings.api_key,
-        audio_data,
-        settings.api_language(),
-        &settings.keywords,
-    )
-    .await
+    whisper::transcribe(settings, audio_data).await
 }
 
 /// Falls back to the file upload, so a realtime problem does not lose the dictation.
@@ -96,8 +90,9 @@ async fn transcribe_recording(
     };
 
     log::info!(
-        "Transcription took {} ms, mode {:?}",
+        "Transcription took {} ms, provider {:?}, mode {:?}",
         started.elapsed().as_millis(),
+        settings.transcription_provider,
         settings.transcription_mode
     );
 
@@ -117,7 +112,7 @@ pub async fn process_transcription(app: AppHandle, audio_data: Vec<u8>) {
     let settings = state.settings.lock().unwrap().clone();
     let realtime = state.realtime.lock().unwrap().take();
 
-    if settings.api_key.is_empty() {
+    if settings.needs_api_key() && settings.api_key.is_empty() {
         keep_failed_recording(&audio_data);
         emit_status(&app, Status::Idle);
         let _ = app.emit("transcription-error", "API key not configured");
@@ -178,7 +173,7 @@ pub fn start_recording_with_settings(state: &AppState) -> Result<(), String> {
     };
     state.recorder.start_recording(mic_ref)?;
 
-    if settings.transcription_mode != TranscriptionMode::File && !settings.api_key.is_empty() {
+    if settings.uses_realtime() && !settings.api_key.is_empty() {
         let session = RealtimeSession::start(&settings, state.recorder.clone());
         *state.realtime.lock().unwrap() = Some(session);
     }
